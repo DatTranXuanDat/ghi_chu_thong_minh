@@ -1,0 +1,24 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Rules for user documents
+    match /users/{userId} {
+      // Allow read/write only if authenticated and userId matches auth.uid
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Rules for notes subcollection under users
+    match /users/{userId}/notes/{noteId} {
+      // Allow read/write only if authenticated and userId matches auth.uid
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+      // Additional validation for create/update
+      allow create, update: if request.auth != null &&
+                             request.auth.uid == userId &&
+                             request.resource.data.userId == userId;
+
+      // Ensure userId in document matches the path
+      allow write: if request.resource.data.userId == userId;
+    }
+  }
+}
