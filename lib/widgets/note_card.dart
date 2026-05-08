@@ -1,9 +1,11 @@
 // lib/widgets/note_card.dart
 
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+
 import '../models/note_model.dart';
 
 class NoteCard extends StatelessWidget {
@@ -11,6 +13,11 @@ class NoteCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final bool isSelected;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+  final VoidCallback? onAddDrawing;
+  final VoidCallback? onRestore;
+  final VoidCallback? onDeleteForever;
 
   const NoteCard({
     super.key,
@@ -18,6 +25,11 @@ class NoteCard extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     this.isSelected = false,
+    this.onEdit,
+    this.onDelete,
+    this.onAddDrawing,
+    this.onRestore,
+    this.onDeleteForever,
   });
 
   @override
@@ -25,9 +37,14 @@ class NoteCard extends StatelessWidget {
     final bg = Color(note.colorValue);
     final isLight = bg.computeLuminance() > 0.5;
     final textColor = isLight ? const Color(0xFF202124) : Colors.white;
-    final subColor = isLight
-        ? const Color(0xFF5F6368)
-        : Colors.white.withOpacity(0.75);
+    final subColor =
+        isLight ? const Color(0xFF5F6368) : Colors.white.withOpacity(0.75);
+    final hasMenu = !isSelected &&
+        (onEdit != null ||
+            onDelete != null ||
+            onAddDrawing != null ||
+            onRestore != null ||
+            onDeleteForever != null);
 
     return GestureDetector(
       onTap: onTap,
@@ -64,8 +81,11 @@ class NoteCard extends StatelessWidget {
                   if (note.isPinned)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
-                      child: Icon(Icons.push_pin_rounded,
-                          size: 14, color: subColor),
+                      child: Icon(
+                        Icons.push_pin_rounded,
+                        size: 14,
+                        color: subColor,
+                      ),
                     ),
                   if (note.title.isNotEmpty) ...[
                     Text(
@@ -105,7 +125,8 @@ class NoteCard extends StatelessWidget {
                         child: Image.memory(
                           base64Decode(note.drawingImage),
                           fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) => const Center(
+                          errorBuilder: (context, error, stackTrace) =>
+                              const Center(
                             child: Icon(Icons.broken_image, color: Colors.grey),
                           ),
                         ),
@@ -113,12 +134,74 @@ class NoteCard extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(height: 10),
-                  Text(
-                    DateFormat('dd/MM/yyyy HH:mm').format(note.updatedAt),
-                    style: GoogleFonts.nunito(
-                      fontSize: 11,
-                      color: subColor.withOpacity(0.7),
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          DateFormat('dd/MM/yyyy HH:mm').format(note.updatedAt),
+                          style: GoogleFonts.nunito(
+                            fontSize: 11,
+                            color: subColor.withOpacity(0.7),
+                          ),
+                        ),
+                      ),
+                      if (hasMenu)
+                        PopupMenuButton<_NoteCardAction>(
+                          tooltip: 'Tuy chon',
+                          padding: EdgeInsets.zero,
+                          icon: Icon(
+                            Icons.more_vert_rounded,
+                            size: 18,
+                            color: subColor,
+                          ),
+                          onSelected: (action) {
+                            switch (action) {
+                              case _NoteCardAction.edit:
+                                onEdit?.call();
+                                break;
+                              case _NoteCardAction.delete:
+                                onDelete?.call();
+                                break;
+                              case _NoteCardAction.addDrawing:
+                                onAddDrawing?.call();
+                                break;
+                              case _NoteCardAction.restore:
+                                onRestore?.call();
+                                break;
+                              case _NoteCardAction.deleteForever:
+                                onDeleteForever?.call();
+                                break;
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            if (onEdit != null)
+                              const PopupMenuItem(
+                                value: _NoteCardAction.edit,
+                                child: Text('Chinh sua'),
+                              ),
+                            if (onDelete != null)
+                              const PopupMenuItem(
+                                value: _NoteCardAction.delete,
+                                child: Text('Xoa'),
+                              ),
+                            if (onAddDrawing != null)
+                              const PopupMenuItem(
+                                value: _NoteCardAction.addDrawing,
+                                child: Text('Them ban ve'),
+                              ),
+                            if (onRestore != null)
+                              const PopupMenuItem(
+                                value: _NoteCardAction.restore,
+                                child: Text('Khoi phuc'),
+                              ),
+                            if (onDeleteForever != null)
+                              const PopupMenuItem(
+                                value: _NoteCardAction.deleteForever,
+                                child: Text('Xoa vinh vien'),
+                              ),
+                          ],
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -141,4 +224,12 @@ class NoteCard extends StatelessWidget {
       ),
     );
   }
+}
+
+enum _NoteCardAction {
+  edit,
+  delete,
+  addDrawing,
+  restore,
+  deleteForever,
 }

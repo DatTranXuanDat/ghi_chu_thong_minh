@@ -17,12 +17,13 @@ class NoteService {
   Future<List<NoteModel>> fetchNotes(String userId) async {
     try {
       final snapshot = await _userNotes(userId)
-          .where('isDeleted', isEqualTo: false)
           .orderBy('updatedAt', descending: true)
           .get();
 
-      final notes =
-          snapshot.docs.map((d) => NoteModel.fromFirestore(d)).toList();
+      final notes = snapshot.docs
+          .map((d) => NoteModel.fromFirestore(d))
+          .where((n) => !n.isDeleted)
+          .toList();
 
       // Save to local cache
       await _local.saveNotes(userId, notes);
@@ -40,15 +41,36 @@ class NoteService {
   // ─── Realtime stream ───────────────────────────────────────
   Stream<List<NoteModel>> notesStream(String userId) {
     return _userNotes(userId)
-        .where('isDeleted', isEqualTo: false)
         .orderBy('updatedAt', descending: true)
         .snapshots()
         .map((snap) {
-      final notes = snap.docs.map((d) => NoteModel.fromFirestore(d)).toList();
+      final notes = snap.docs
+          .map((d) => NoteModel.fromFirestore(d))
+          .where((n) => !n.isDeleted)
+          .toList();
       // Background cache update
       _local.saveNotes(userId, notes);
       return notes;
     });
+  }
+
+  Future<List<NoteModel>> fetchArchived(String userId) async {
+    try {
+      final snapshot = await _userNotes(userId)
+          .orderBy('updatedAt', descending: true)
+          .get();
+
+      return snapshot.docs
+          .map((d) => NoteModel.fromFirestore(d))
+          .where((n) => n.isArchived && !n.isDeleted)
+          .toList();
+    } catch (_) {
+      final cached = await _local.loadNotes(userId);
+      return cached
+          .where((n) => n.isArchived && !n.isDeleted)
+          .toList()
+        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    }
   }
 
   // ─── Create ────────────────────────────────────────────────
@@ -73,28 +95,35 @@ class NoteService {
       updatedAt: now,
     );
 
-    await _userNotes(userId).doc(id).set(note.toFirestore());
-
-    // Update cache
     final cached = await _local.loadNotes(userId);
-    cached.insert(0, note);
+    final idx = cached.indexWhere((n) => n.id == note.id);
+    if (idx != -1) {
+      cached[idx] = note;
+    } else {
+      cached.insert(0, note);
+    }
     await _local.saveNotes(userId, cached);
+
+    await _userNotes(userId).doc(id).set(note.toFirestore());
 
     return note;
   }
 
   // ─── Update ────────────────────────────────────────────────
-  Future<void> updateNote(NoteModel note) async {
+  Future<NoteModel> updateNote(NoteModel note) async {
     final updated = note.copyWith(updatedAt: DateTime.now());
-    await _userNotes(note.userId).doc(note.id).update(updated.toFirestore());
 
-    // Update cache
     final cached = await _local.loadNotes(note.userId);
     final idx = cached.indexWhere((n) => n.id == note.id);
     if (idx != -1) {
       cached[idx] = updated;
-      await _local.saveNotes(note.userId, cached);
+    } else {
+      cached.insert(0, updated);
     }
+    await _local.saveNotes(note.userId, cached);
+
+    await _userNotes(note.userId).doc(note.id).update(updated.toFirestore());
+    return updated;
   }
 
   // ─── Pin / Unpin ───────────────────────────────────────────
@@ -129,10 +158,12 @@ class NoteService {
   Future<List<NoteModel>> fetchTrash(String userId) async {
     try {
       final snapshot = await _userNotes(userId)
-          .where('isDeleted', isEqualTo: true)
           .orderBy('updatedAt', descending: true)
           .get();
-      return snapshot.docs.map((d) => NoteModel.fromFirestore(d)).toList();
+      return snapshot.docs
+          .map((d) => NoteModel.fromFirestore(d))
+          .where((n) => n.isDeleted)
+          .toList();
     } catch (_) {
       final cached = await _local.loadNotes(userId);
       return cached.where((n) => n.isDeleted).toList();

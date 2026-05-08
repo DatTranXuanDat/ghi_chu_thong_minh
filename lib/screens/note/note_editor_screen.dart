@@ -12,8 +12,14 @@ import '../../widgets/drawing_widget.dart';
 class NoteEditorScreen extends StatefulWidget {
   final NoteModel? note;
   final String userId;
+  final bool startInDrawingMode;
 
-  const NoteEditorScreen({super.key, this.note, required this.userId});
+  const NoteEditorScreen({
+    super.key,
+    this.note,
+    required this.userId,
+    this.startInDrawingMode = false,
+  });
 
   @override
   State<NoteEditorScreen> createState() => _NoteEditorScreenState();
@@ -41,6 +47,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     _colorValue = _note?.colorValue ?? 0xFFFFFFFF;
     _isPinned = _note?.isPinned ?? false;
     _drawingImage = _note?.drawingImage ?? '';
+    _isDrawing = widget.startInDrawingMode;
 
     _titleCtrl.addListener(() {
       if (!_hasChanges) setState(() => _hasChanges = true);
@@ -81,16 +88,19 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           drawingImage: _drawingImage,
         );
         if (_isPinned) {
-          await _noteService.togglePin(_note!);
+          _note = await _noteService.updateNote(
+            _note!.copyWith(isPinned: true),
+          );
         }
       } else {
-        await _noteService.updateNote(_note!.copyWith(
+        final updatedNote = _note!.copyWith(
           title: title,
           content: content,
           colorValue: _colorValue,
           isPinned: _isPinned,
           drawingImage: _drawingImage,
-        ));
+        );
+        _note = await _noteService.updateNote(updatedNote);
       }
       if (mounted) {
         setState(() => _hasChanges = false);
@@ -125,6 +135,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 
   Future<void> _delete() async {
+    if (_saving) return;
     if (_note == null) {
       Navigator.pop(context);
       return;
@@ -149,6 +160,24 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     if (confirm == true && _note != null) {
       await _noteService.softDelete(_note!);
       if (mounted) Navigator.pop(context);
+    }
+  }
+
+  Future<void> _archive() async {
+    if (_saving) return;
+
+    if (_note == null || _hasChanges) {
+      final saved = await _persistNote(popAfter: false);
+      if (!saved || _note == null) return;
+    }
+
+    _saveTimer?.cancel();
+    _note = await _noteService.updateNote(
+      _note!.copyWith(isArchived: !_note!.isArchived),
+    );
+
+    if (mounted) {
+      Navigator.pop(context);
     }
   }
 
@@ -316,12 +345,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                   IconButton(
                     icon:
                         Icon(Icons.archive_outlined, color: textColor),
-                    onPressed: () async {
-                      if (_note != null) {
-                        await _noteService.toggleArchive(_note!);
-                        if (mounted) Navigator.pop(context);
-                      }
-                    },
+                    onPressed: _archive,
                     tooltip: 'Lưu trữ',
                   ),
                   IconButton(

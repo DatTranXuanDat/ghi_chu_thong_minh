@@ -10,6 +10,7 @@ class LocalStorageService {
   static const String _userKey = 'cached_user';
   static const String _lastSyncKey = 'last_sync';
   static const String _viewModeKey = 'view_mode';
+  static const String _themeModeKey = 'theme_mode';
 
   // ─── Notes ───────────────────────────────────────────────
 
@@ -82,6 +83,16 @@ class LocalStorageService {
   Future<bool> loadViewMode() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(_viewModeKey) ?? true; // default: grid
+  }
+
+  Future<void> saveThemeMode(String themeMode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themeModeKey, themeMode);
+  }
+
+  Future<String> loadThemeMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_themeModeKey) ?? 'system';
   }
 
   // ─── Clear all ───────────────────────────────────────────
